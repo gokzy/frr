@@ -5300,4 +5300,53 @@ int kernel_del_mac_nhg(uint32_t nhg_id)
 	return netlink_fdb_nhg_del(nhg_id);
 }
 
+static ssize_t netlink_br_port_update_msg_encode(struct zebra_dplane_ctx *ctx, void *data,
+				  size_t datalen)
+{
+	struct rtattr *nest;
+	uint8_t flood_val;
+	struct {
+		struct nlmsghdr  n;
+		struct ifinfomsg ifi;
+		char buf[];
+	} *req = data;
+
+	if (datalen < sizeof(*req))
+		return 0;
+	memset(req, 0, sizeof(*req));
+
+	req->n.nlmsg_len   = NLMSG_LENGTH(sizeof(struct ifinfomsg));
+	req->n.nlmsg_type  = RTM_SETLINK;
+	req->n.nlmsg_flags = NLM_F_REQUEST;
+
+	req->ifi.ifi_family = AF_BRIDGE;
+	req->ifi.ifi_index = dplane_ctx_get_ifindex(ctx);
+	req->ifi.ifi_flags = 0;
+	req->ifi.ifi_change = 0;
+
+	nest = nl_attr_nest(req, datalen, IFLA_PROTINFO);
+
+	flood_val = !(dplane_ctx_get_br_port_flags(ctx) & DPLANE_BR_PORT_NON_DF);
+	nl_attr_put8(req, datalen, IFLA_BRPORT_BCAST_FLOOD, flood_val);
+	nl_attr_put8(req, datalen, IFLA_BRPORT_MCAST_FLOOD, flood_val);
+
+	nl_attr_nest_end(req, nest);
+
+	if (IS_ZEBRA_DEBUG_KERNEL || IS_ZEBRA_DEBUG_EVPN_MH_NH) {
+		zlog_debug("BR_PORT_UPDATE: ifp %s, %s, %s bcast/mcast flooding",
+			   dplane_ctx_get_ifname(ctx), flood_val ? "df" : "non-df",
+			   flood_val ?  "enable" : "disable");
+	}
+
+	return NLMSG_ALIGN(req->n.nlmsg_len);
+}
+
+enum netlink_msg_status
+netlink_br_port_update_msg(struct nl_batch *bth,
+		struct zebra_dplane_ctx *ctx)
+{
+	return netlink_batch_add_msg(bth, ctx, netlink_br_port_update_msg_encode,
+				     false);
+}
+
 #endif /* HAVE_NETLINK */
