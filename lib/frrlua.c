@@ -227,8 +227,14 @@ void lua_pushipaddr(lua_State *L, const struct ipaddr *addr)
 
 void lua_pushethaddr(lua_State *L, const struct ethaddr *addr)
 {
+	uint64_t u = 0;
+	int i;
+
+	for (i = 0; i < ETH_ALEN; i++)
+		u = u << 8 | addr->octet[i];
+
 	lua_newtable(L);
-	lua_pushinteger(L, *(addr->octet));
+	lua_pushinteger(L, u);
 	lua_setfield(L, -2, "octet");
 }
 
