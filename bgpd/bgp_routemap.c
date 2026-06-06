@@ -435,6 +435,8 @@ route_match_script(void *rule, const struct prefix *prefix, void *object)
 	}
 
 	struct attr newattr = *path->attr;
+	if (bgp_attr_get_ecommunity(path->attr))
+		newattr.ecommunity = ecommunity_dup(bgp_attr_get_ecommunity(path->attr));
 
 	int result = frrscript_call(
 		fs, routematch_function, ("prefix", prefix),
@@ -477,6 +479,17 @@ route_match_script(void *rule, const struct prefix *prefix, void *object)
 			bgp_attr_set(path->attr, BGP_ATTR_LOCAL_PREF);
 			path->attr->local_pref = newattr.local_pref;
 		}
+
+		if (newattr.ecommunity && newattr.ecommunity->size != 0) {
+			struct ecommunity *new_ecom = bgp_attr_get_ecommunity(&newattr);
+			struct ecommunity *old_ecom = bgp_attr_get_ecommunity(path->attr);
+
+			if (old_ecom && !old_ecom->refcnt)
+				ecommunity_free(&old_ecom);
+
+			bgp_attr_set_ecommunity(path->attr, new_ecom);
+		}
+
 		break;
 	case LUA_RM_MATCH:
 		status = RMAP_MATCH;

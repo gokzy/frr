@@ -12,6 +12,9 @@
 #include "bgp_script.h"
 #include "bgp_debug.h"
 #include "bgp_aspath.h"
+#include "bgp_community.h"
+#include "bgp_ecommunity.h"
+#include "bgp_clist.h"
 #include "frratomic.h"
 #include "frrscript.h"
 
@@ -143,6 +146,16 @@ void lua_pushattr(lua_State *L, const struct attr *attr)
 	lua_setfield(L, -2, "aspath");
 	lua_pushinteger(L, attr->local_pref);
 	lua_setfield(L, -2, "localpref");
+	lua_newtable(L);
+	{
+		int i;
+		for (i = 0; i < attr->ecommunity->size; i++) {
+			char *eval = attr->ecommunity->val + (i * ECOMMUNITY_SIZE);
+			lua_pushlstring(L, eval, ECOMMUNITY_SIZE);
+			lua_rawseti(L, -2, i + 1);
+		}
+	}
+	lua_setfield(L, -2, "ext_community");
 }
 
 void lua_decode_attr(lua_State *L, int idx, struct attr *attr)
@@ -159,6 +172,18 @@ void lua_decode_attr(lua_State *L, int idx, struct attr *attr)
 	lua_pop(L, 1);
 	lua_getfield(L, idx, "localpref");
 	attr->local_pref = lua_tointeger(L, -1);
+	lua_pop(L, 1);
+
+	lua_getfield(L, idx, "ext_community");
+	int len = luaL_len(L, idx);
+
+	for (int i = 1; i <= len; i++) {
+		lua_rawgeti(L, -1, i);
+		size_t slen = 0;
+		const char *s = lua_tolstring(L, -1, &slen);
+		ecommunity_add_val(bgp_attr_get_ecommunity(attr), s, true, true);
+		lua_pop(L, 1);
+	}
 	lua_pop(L, 1);
 	lua_pop(L, 1);
 }
