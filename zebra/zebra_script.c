@@ -367,6 +367,17 @@ void lua_pushzebra_dplane_ctx(lua_State *L, const struct zebra_dplane_ctx *ctx)
 			lua_pushinteger(
 				L, dplane_ctx_get_br_port_sph_filter_cnt(ctx));
 			lua_setfield(L, -2, "sph_filter_cnt");
+			lua_newtable(L);
+			{
+				int sph_cnt = dplane_ctx_get_br_port_sph_filter_cnt(ctx);
+				struct ipaddr *sph_filter =
+					dplane_ctx_get_br_port_sph_filters(ctx);
+				for (int i = 0; i < sph_cnt; i++) {
+					lua_pushipaddr(L, &sph_filter[i]);
+					lua_rawseti(L, -2, i + 1);
+				}
+			}
+			lua_setfield(L, -2, "sph_filters");
 			lua_pushinteger(L, dplane_ctx_get_br_port_flags(ctx));
 			lua_setfield(L, -2, "flags");
 			lua_pushinteger(
